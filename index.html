@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Decision Configurator</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Arial, sans-serif; background: #f8fafc; }
+.layout { display: flex; height: 100vh; max-width: 860px; margin: 0 auto; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; }
+.chat { flex: 1; padding: 32px 28px; overflow-y: auto; }
+.sidebar { width: 260px; min-width: 260px; background: #fff; border-left: 1px solid #e2e8f0; padding: 20px 16px; overflow-y: auto; }
+
+.question { font-size: 16px; font-weight: bold; color: #1e293b; margin-bottom: 16px; }
+.btn-group { display: flex; flex-wrap: wrap; gap: 8px; }
+
+button {
+  padding: 8px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #1e293b;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background 0.15s;
+}
+button:hover { background: #f1f5f9; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+button.primary { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+button.primary span:last-child { color: #bfdbfe !important; }
+button.primary:hover { background: #2563eb; }
+
+.nav { margin-top: 16px; display: flex; gap: 8px; }
+
+.step-item {
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #64748b;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+}
+.step-item.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+.step-item.done { background: #10b981; color: #fff; border-color: #10b981; }
+
+.summary-label {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 14px;
+  margin-bottom: 3px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.summary-val { font-size: 13px; color: #334155; line-height: 1.5; }
+.price-val { font-size: 20px; font-weight: bold; color: #1e293b; margin-top: 4px; }
+.success-msg { font-size: 15px; color: #10b981; font-weight: bold; margin-top: 12px; }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <div class="chat" id="chat"></div>
+  <div class="sidebar">
+    <div id="steps"></div>
+    <div class="summary-label">Шлях</div>
+    <div class="summary-val" id="path">—</div>
+    <div class="summary-label">Сума</div>
+    <div class="price-val" id="price">0 грн</div>
+  </div>
+</div>
+
+<script>
+const flows = {
+  "Піца": [
+    { id:"size", label:"Розмір", type:"single", question:"Який розмір піци?",
+      options:[{label:"Мала",price:100},{label:"Середня",price:150},{label:"Велика",price:200}] },
+    { id:"topping", label:"Начинка", type:"multi", question:"Оберіть начинку (можна кілька)",
+      options:[{label:"М'ясо",price:40},{label:"Сир",price:30},{label:"Гриби",price:25},{label:"Перець",price:20}] },
+    { id:"sauce", label:"Соус", type:"single", question:"Який соус?",
+      options:[{label:"Томатний",price:0},{label:"BBQ",price:20},{label:"Вершковий",price:20}] }
+  ],
+  "Бургер": [
+    { id:"cutlet", label:"Котлета", type:"single", question:"Яка котлета?",
+      options:[{label:"Яловичина",price:120},{label:"Курка",price:100},{label:"Рослинна",price:110}] },
+    { id:"extras", label:"Додатки", type:"multi", question:"Додаткові інгредієнти",
+      options:[{label:"Сир",price:25},{label:"Бекон",price:35},{label:"Авокадо",price:30},{label:"Смажена цибуля",price:15}] },
+    { id:"bun", label:"Булочка", type:"single", question:"Яка булочка?",
+      options:[{label:"Класична",price:0},{label:"Цільнозернова",price:15},{label:"Безглютенова",price:25}] }
+  ],
+  "Суші": [
+    { id:"sushi_type", label:"Тип", type:"single", question:"Який тип суші?",
+      options:[{label:"Роли",price:80},{label:"Нігірі",price:90},{label:"Темпура-роли",price:110}] },
+    { id:"filling", label:"Начинка", type:"single", question:"Начинка",
+      options:[{label:"Лосось",price:50},{label:"Тунець",price:55},{label:"Краб",price:45},{label:"Огірок (веган)",price:30}] },
+    { id:"sushi_extras", label:"До суші", type:"multi", question:"Що додати?",
+      options:[{label:"Соєвий соус",price:0},{label:"Васабі",price:0},{label:"Імбир",price:0},{label:"Спайсі соус",price:15}] }
+  ],
+  "Паста": [
+    { id:"pasta_type", label:"Тип пасти", type:"single", question:"Який тип пасти?",
+      options:[{label:"Спагеті",price:90},{label:"Феттучіні",price:95},{label:"Пенне",price:90}] },
+    { id:"pasta_sauce", label:"Соус", type:"single", question:"Який соус?",
+      options:[{label:"Карбонара",price:40},{label:"Болоньєзе",price:45},{label:"Песто",price:35},{label:"Арабіата",price:30}] },
+    { id:"pasta_extras", label:"Додатки", type:"multi", question:"Додати до пасти?",
+      options:[{label:"Пармезан",price:20},{label:"Часник",price:10},{label:"Чілі",price:10}] }
+  ],
+  "Салат": [
+    { id:"salad_base", label:"Основа", type:"single", question:"Основа салату?",
+      options:[{label:"Романо",price:60},{label:"Рукола",price:70},{label:"Шпинат",price:65}] },
+    { id:"salad_protein", label:"Протеїн", type:"single", question:"Додати протеїн?",
+      options:[{label:"Курка",price:50},{label:"Тунець",price:55},{label:"Тофу",price:40},{label:"Без протеїну",price:0}] },
+    { id:"salad_dressing", label:"Заправка", type:"single", question:"Яка заправка?",
+      options:[{label:"Цезар",price:15},{label:"Вінегрет",price:10},{label:"Медово-гірчична",price:15},{label:"Оливкова олія",price:10}] }
+  ]
+};
+
+const startStep = {
+  id: "product", label: "Продукт", type: "single", question: "Що хочеш замовити?",
+  options: [
+    {label:"Піца", price:0, minPrice:100},
+    {label:"Бургер", price:0, minPrice:100},
+    {label:"Суші", price:0, minPrice:80},
+    {label:"Паста", price:0, minPrice:90},
+    {label:"Салат", price:0, minPrice:60}
+  ]
+};
+
+const endStep = { id:"end", label:"Підтвердження", type:"end", question:"Підтвердити замовлення?" };
+
+let currentFlow = [startStep];
+let stepIndex = 0;
+let selections = {};
+let isConfirmed = false;
+
+function buildFlow(product) {
+  currentFlow = [startStep, ...(flows[product] || []), endStep];
+}
+
+function render() {
+  renderChat();
+  renderSteps();
+  renderSummary();
+}
+
+function renderChat() {
+  const chat = document.getElementById("chat");
+  chat.innerHTML = "";
+  const step = currentFlow[stepIndex];
+  const div = document.createElement("div");
+
+  const q = document.createElement("div");
+  q.className = "question";
+  q.textContent = step.question;
+  div.appendChild(q);
+
+  const group = document.createElement("div");
+  group.className = "btn-group";
+
+  if (step.type === "end") {
+    const confirmBtn = makeBtn("✓ Підтвердити", "primary", () => {
+      group.innerHTML = "";
+      nav.innerHTML = "";
+      const s = document.createElement("div");
+      s.className = "success-msg";
+      s.textContent = "✓ Замовлення оформлено!";
+      div.appendChild(s);
+      isConfirmed = true;
+      renderSteps();
+      const again = makeBtn("🛒 Зробити ще замовлення", "primary", () => {
+        currentFlow = [startStep];
+        stepIndex = 0;
+        selections = {};
+        isConfirmed = false;
+        render();
+      });
+      again.style.marginTop = "12px";
+      div.appendChild(again);
+    });
+    group.appendChild(confirmBtn);
+  }
+
+  if (step.type === "single") {
+    step.options.forEach(opt => {
+      group.appendChild(makePriceBtn(opt.label, opt.minPrice ? "від " + opt.minPrice + " грн" : "+" + opt.price + " грн", "", () => {
+        selections[step.id] = [opt];
+        if (step.id === "product") {
+          buildFlow(opt.label);
+          stepIndex = 0;
+        }
+        stepIndex++;
+        render();
+      }));
+    });
+  }
+
+  let hint = null;
+
+  if (step.type === "multi") {
+    const selected = selections[step.id] || [];
+    hint = document.createElement("div");
+    hint.style.cssText = "font-size:12px;color:#ef4444;margin-top:8px;min-height:16px;";
+
+    step.options.forEach(opt => {
+      const b = makePriceBtn(opt.label, "+" + opt.price + " грн", selected.includes(opt) ? "primary" : "", () => {
+        selections[step.id] = selections[step.id] || [];
+        if (!selections[step.id].includes(opt)) {
+          selections[step.id].push(opt);
+          b.className = "primary";
+          b.disabled = true;
+          hint.textContent = "";
+        }
+        renderSummary();
+      });
+      if (selected.includes(opt)) b.disabled = true;
+      group.appendChild(b);
+    });
+
+    group.appendChild(makeBtn("Далі →", "primary", () => {
+      if (!selections[step.id] || selections[step.id].length === 0) {
+        hint.textContent = "Оберіть хоча б один варіант";
+        return;
+      }
+      stepIndex++;
+      render();
+    }));
+  }
+
+  div.appendChild(group);
+  if (hint) div.appendChild(hint);
+
+  const nav = document.createElement("div");
+  nav.className = "nav";
+  if (stepIndex > 0) {
+    nav.appendChild(makeBtn("← Назад", "", () => {
+      delete selections[currentFlow[stepIndex - 1].id];
+      if (stepIndex - 1 === 0) {
+        currentFlow = [startStep];
+        selections = {};
+      }
+      stepIndex--;
+      render();
+    }));
+  }
+  div.appendChild(nav);
+
+  chat.appendChild(div);
+}
+
+function makeBtn(text, cls, handler) {
+  const b = document.createElement("button");
+  b.textContent = text;
+  if (cls) b.className = cls;
+  b.onclick = handler;
+  return b;
+}
+
+function makePriceBtn(label, priceText, cls, handler) {
+  const b = document.createElement("button");
+  b.style.cssText = "display:flex;flex-direction:column;align-items:flex-start;gap:2px;";
+  const top = document.createElement("span");
+  top.textContent = label;
+  const bot = document.createElement("span");
+  bot.textContent = priceText;
+  bot.style.cssText = "font-size:11px;color:#3b82f6;font-weight:400;";
+  b.appendChild(top);
+  b.appendChild(bot);
+  if (cls) b.className = cls;
+  b.onclick = handler;
+  return b;
+}
+
+function renderSteps() {
+  const el = document.getElementById("steps");
+  el.innerHTML = "";
+  currentFlow.forEach((s, i) => {
+    const d = document.createElement("div");
+    d.className = "step-item";
+    d.textContent = s.label;
+    if (i < stepIndex) d.classList.add("done");
+    if (i === stepIndex && !isConfirmed) d.classList.add("active");
+    if (i === stepIndex && isConfirmed) d.classList.add("done");
+    el.appendChild(d);
+  });
+}
+
+function renderSummary() {
+  const path = [];
+  let total = 0;
+  currentFlow.forEach(s => {
+    if (selections[s.id]) {
+      path.push(selections[s.id].map(o => o.label).join(", "));
+      total += selections[s.id].reduce((sum, o) => sum + o.price, 0);
+    }
+  });
+  document.getElementById("path").textContent = path.join(" → ") || "—";
+  document.getElementById("price").textContent = total + " грн";
+}
+
+render();
+</script>
+
+</body>
+</html>
